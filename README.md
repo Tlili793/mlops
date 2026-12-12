@@ -1,123 +1,179 @@
-# Customer Churn MLOps Project
-
-Simple MLOps project for predicting bank customer churn with scikit-learn, a FastAPI inference service, and a Prefect-orchestrated training pipeline.
-
-## Automation Highlight
-
-This project highlights automation across the ML lifecycle:
-- **Training automation:** data preprocessing and model training run as scripted steps (`main.py`) or as Prefect tasks (`pipeline_perfect.py`).
-- **Evaluation automation:** each training run computes accuracy, confusion matrix, and a classification report.
-- **Deployment automation (local serving):** the pipeline saves the trained model artifact and launches the FastAPI inference service; the API also supports on-demand retraining via `/retrain`.
-
-## Project Structure
-
-- `Churn_Modelling.csv` — source dataset
-- `data_loading.py` — loads and preprocesses data (encodes `Gender`, drops unused columns)
-- `training.py` — trains a `RandomForestClassifier` and provides prediction utilities
-- `evaluation.py` — computes accuracy, confusion matrix, and classification report
-- `main.py` — runs training and evaluation locally
-- `pipeline_perfect.py` — Prefect flow: load data -> train -> evaluate -> save model -> launch API
-- `app.py` — FastAPI app for prediction and retraining
-- `Churn_classifier.pkl` / `classifier.joblib` — saved model artifacts
-- `requirement.txt` — Python dependencies
-
-## Setup
-
+<div align="center">
+ 
+# 🔮 ChurnGuard: Predict Customer Churn Before It Happens
+ 
+**An end-to-end MLOps project that turns raw bank data into a live, retrainable churn prediction API.**
+ 
+![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
+![scikit-learn](https://img.shields.io/badge/scikit--learn-Random%20Forest-F7931E?logo=scikitlearn&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-Inference%20API-009688?logo=fastapi&logoColor=white)
+![Prefect](https://img.shields.io/badge/Prefect-Orchestrated-024DFD?logo=prefect&logoColor=white)
+ 
+[Quick Start](#-quick-start) · [How It Works](#-how-it-works) · [API](#-api-reference) · [Roadmap](#-roadmap)
+ 
+</div>
+ 
+---
+ 
+## 💡 Why ChurnGuard?
+ 
+Winning a new customer costs far more than keeping an existing one. Yet most teams only find out a customer is leaving **after** they've gone.
+ 
+ChurnGuard closes that gap. Feed it a customer's profile and it tells you, in milliseconds, whether that customer is likely to leave, so your team can act while there's still time to keep them.
+ 
+And because a model that lives in a notebook helps nobody, ChurnGuard ships the **whole lifecycle**: data prep, training, evaluation, packaging, and serving, all automated.
+ 
+## ✨ Highlights
+ 
+| | |
+|---|---|
+| ⚡ **One-command pipeline** | Load, train, evaluate, save, and serve with a single `python pipeline_perfect.py` |
+| 🌐 **Production-style API** | A FastAPI service with interactive Swagger docs at `/docs` |
+| 🔁 **Retrain on demand** | Hit `/retrain` with new hyperparameters. No code changes, no redeploy of your scripts |
+| 📊 **Built-in evaluation** | Every run reports accuracy, a confusion matrix, and a full classification report |
+| 🧩 **Orchestrated with Prefect** | Each step is an explicit task with clear order, logging, and room to add retries and schedules |
+| 🪶 **Lightweight by design** | Plain scikit-learn and a handful of files. Easy to read, easy to extend |
+ 
+## 🚀 Quick Start
+ 
 ```bash
+# 1. Clone and enter the project
+git clone https://github.com/Tlili793/mlops.git
+cd mlops
+ 
+# 2. Create an environment and install dependencies
 python -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirement.txt
 pip install fastapi uvicorn prefect
-```
-
-> Note: `requirement.txt` appears to be an environment export and may need cleanup (for example, it lists `perfect` instead of `prefect`, and does not include FastAPI/Uvicorn).
-
-## Run Training (Local Script)
-
-```bash
-python main.py
-```
-
-Runs the basic script flow (load -> train -> evaluate) without Prefect.
-
-## Run the Prefect Pipeline
-
-```bash
+ 
+# 3. Train the model, evaluate it, and launch the API
 python pipeline_perfect.py
 ```
-
-This runs the Prefect flow defined in `pipeline_perfect.py`:
-
-1. `Data Loading and Preprocessing` task (`data_loading.load_preprocessed_data`)
-2. `Model Training and Prediction` task (`training.train_predict_model`)
-3. `Model Evaluation` task (`evaluation.evaluate_model`)
-4. `Model Saving` task (saves `Churn_classifier.pkl` with `joblib`)
-5. `api` task (launches FastAPI via `uvicorn app:app`)
-
-When it finishes, the API is started on `http://0.0.0.0:8000`.
-
-### Why Prefect here?
-
-Prefect is used as a lightweight orchestrator for the ML workflow:
-- Makes each step an explicit `@task`/`@flow` unit (clear execution order and logs)
-- Gives observability/retries/task structure without changing the core ML code much
-- Makes it easy to evolve this script into a scheduled or monitored pipeline later
-
-> Note: this repo uses a local Prefect flow script (no server/deployment config included).
-
-## Run the API Only
-
-```bash
-uvicorn app:app --reload --host 0.0.0.0 --port 8000
-```
-
-## API Endpoints (FastAPI)
-
-- `GET /` — health check
-- `POST /predict` — predict churn for a single customer (loads `Churn_classifier.pkl`)
-- `POST /retrain` — retrain a model from `Churn_Modelling.csv` and save it as `new_model.pkl`
-
-### Predict Request
-
+ 
+That's it. Your prediction service is now live at **http://localhost:8000**, and interactive docs are at **http://localhost:8000/docs**.
+ 
+### Try your first prediction
+ 
 ```bash
 curl -X POST http://localhost:8000/predict \
   -H "Content-Type: application/json" \
   -d '{"features":[600,1,40,3,60000,2,1,1,50000]}'
 ```
-
-`features` order:
-
-`[CreditScore, Gender, Age, Tenure, Balance, NumOfProducts, HasCrCard, IsActiveMember, EstimatedSalary]`
-
-Example response:
-
+ 
 ```json
 {
   "prediction": 0,
   "status": "Not Exited"
 }
 ```
-
-### Retrain Request (FastAPI)
-
-`POST /retrain` accepts training hyperparameters and triggers a retrain using the dataset on disk.
-
+ 
+## 🧠 How It Works
+ 
+```
+ Churn_Modelling.csv
+         │
+         ▼
+ ┌───────────────┐   ┌───────────────┐   ┌───────────────┐   ┌───────────────┐   ┌───────────────┐
+ │ Load & Prep   │ → │ Train Random  │ → │ Evaluate      │ → │ Save Model    │ → │ Serve via     │
+ │               │   │ Forest        │   │               │   │               │   │ FastAPI       │
+ └───────────────┘   └───────────────┘   └───────────────┘   └───────────────┘   └───────────────┘
+        └──────────────────────  orchestrated by Prefect  ──────────────────────┘
+```
+ 
+1. **Load & preprocess**: encodes `Gender` and drops columns that don't help prediction.
+2. **Train**: fits a `RandomForestClassifier` on the prepared data.
+3. **Evaluate**: computes accuracy, a confusion matrix, and a classification report.
+4. **Save**: stores the trained model as a reusable artifact.
+5. **Serve**: launches the FastAPI inference service via Uvicorn.
+ 
+Prefer to skip orchestration? Run the plain script version:
+ 
+```bash
+python main.py
+```
+ 
+## 🔌 API Reference
+ 
+| Endpoint | Method | What it does |
+|---|---|---|
+| `/` | `GET` | Health check |
+| `/predict` | `POST` | Predicts churn for one customer |
+| `/retrain` | `POST` | Retrains the model with your chosen hyperparameters |
+ 
+### `POST /predict`
+ 
+Send the customer's features in this order:
+ 
+```
+[CreditScore, Gender, Age, Tenure, Balance, NumOfProducts, HasCrCard, IsActiveMember, EstimatedSalary]
+```
+ 
+### `POST /retrain`
+ 
+Experiment with new settings without touching the code:
+ 
 ```bash
 curl -X POST http://localhost:8000/retrain \
   -H "Content-Type: application/json" \
   -d '{"n_estimators":200,"random_state":42}'
 ```
-
-What happens on retrain:
-- Loads and preprocesses `./Churn_Modelling.csv`
-- Trains a new `RandomForestClassifier` with the provided hyperparameters
-- Evaluates the model (metrics printed in the API server logs)
-- Saves the new model to `new_model.pkl`
-
-> Important: `/predict` currently loads `Churn_classifier.pkl` (not `new_model.pkl`). To serve a retrained model, either overwrite `Churn_classifier.pkl` during retraining or update the prediction code to point to the new artifact. Also, the current retrain implementation in `app.py`/`training.py` may need small code fixes to match the function signature and return a response.
-
-## Notes
-
-- Inference expects a saved model file named `Churn_classifier.pkl` in the project root.
-- The Prefect pipeline (`pipeline_perfect.py`) retrains/saves `Churn_classifier.pkl` and then launches the API; the FastAPI `/retrain` endpoint saves `new_model.pkl` (separate retrain path).
-- This is a lightweight prototype (no automated tests/lint/typecheck config included).
+ 
+The service reloads `Churn_Modelling.csv`, trains a fresh model with your parameters, evaluates it (metrics appear in the server logs), and saves it as `new_model.pkl`.
+ 
+> [!NOTE]
+> `/predict` currently serves `Churn_classifier.pkl`. To serve a retrained model, copy `new_model.pkl` over it or point the prediction code at the new file. Unifying the two paths is on the roadmap.
+ 
+## 📈 Results
+ 
+> Replace these placeholders with the numbers from your latest run (`python main.py`).
+ 
+| Metric | Score |
+|---|---|
+| Accuracy | _xx.x%_ |
+| Precision (churn class) | _xx.x%_ |
+| Recall (churn class) | _xx.x%_ |
+| F1-score (churn class) | _xx.x%_ |
+ 
+## 🗂️ Project Structure
+ 
+```
+mlops/
+├── Churn_Modelling.csv       # Source dataset
+├── data_loading.py           # Data loading & preprocessing
+├── training.py               # Model training & prediction utilities
+├── evaluation.py             # Accuracy, confusion matrix, classification report
+├── main.py                   # Simple local train + evaluate script
+├── pipeline_perfect.py       # Prefect flow: load → train → evaluate → save → serve
+├── app.py                    # FastAPI app (/predict, /retrain)
+├── customer_churn.ipynb      # Exploration notebook
+└── requirement.txt           # Python dependencies
+```
+ 
+## 🛣️ Roadmap
+ 
+ChurnGuard is a focused prototype with plenty of room to grow:
+ 
+- [ ] Named-field request schema (Pydantic) instead of a positional feature list
+- [ ] Single model path, so `/retrain` updates what `/predict` serves
+- [ ] Automated tests and a CI workflow (GitHub Actions)
+- [ ] Docker image for one-command deployment
+- [ ] Experiment tracking with MLflow
+- [ ] Scheduled retraining with Prefect deployments
+ 
+## 🤝 Contributing
+ 
+Ideas, issues, and pull requests are welcome. If you'd like to tackle something from the roadmap, open an issue and say hello.
+ 
+## 📄 License
+ 
+Add a `LICENSE` file (MIT is a popular choice for projects like this) and mention it here.
+ 
+---
+ 
+<div align="center">
+ 
+**If ChurnGuard helps you, a ⭐ goes a long way.**
+ 
+</div>
+ 
