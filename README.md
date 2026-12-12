@@ -2,6 +2,13 @@
 
 Simple MLOps project for predicting bank customer churn with scikit-learn, a FastAPI inference service, and a Prefect-orchestrated training pipeline.
 
+## Automation Highlight
+
+This project highlights automation across the ML lifecycle:
+- **Training automation:** data preprocessing and model training run as scripted steps (`main.py`) or as Prefect tasks (`pipeline_perfect.py`).
+- **Evaluation automation:** each training run computes accuracy, confusion matrix, and a classification report.
+- **Deployment automation (local serving):** the pipeline saves the trained model artifact and launches the FastAPI inference service; the API also supports on-demand retraining via `/retrain`.
+
 ## Project Structure
 
 - `Churn_Modelling.csv` — source dataset
