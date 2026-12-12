@@ -1,6 +1,6 @@
 # Customer Churn MLOps Project
 
-Simple MLOps project for predicting bank customer churn with scikit-learn, a FastAPI inference service, and a Prefect pipeline.
+Simple MLOps project for predicting bank customer churn with scikit-learn, a FastAPI inference service, and a Prefect-orchestrated training pipeline.
 
 ## Project Structure
 
@@ -25,11 +25,13 @@ pip install fastapi uvicorn prefect
 
 > Note: `requirement.txt` appears to be an environment export and may need cleanup (for example, it lists `perfect` instead of `prefect`, and does not include FastAPI/Uvicorn).
 
-## Run Training
+## Run Training (Local Script)
 
 ```bash
 python main.py
 ```
+
+Runs the basic script flow (load -> train -> evaluate) without Prefect.
 
 ## Run the Prefect Pipeline
 
@@ -37,7 +39,24 @@ python main.py
 python pipeline_perfect.py
 ```
 
-This executes the pipeline and starts the API server on `http://0.0.0.0:8000`.
+This runs the Prefect flow defined in `pipeline_perfect.py`:
+
+1. `Data Loading and Preprocessing` task (`data_loading.load_preprocessed_data`)
+2. `Model Training and Prediction` task (`training.train_predict_model`)
+3. `Model Evaluation` task (`evaluation.evaluate_model`)
+4. `Model Saving` task (saves `Churn_classifier.pkl` with `joblib`)
+5. `api` task (launches FastAPI via `uvicorn app:app`)
+
+When it finishes, the API is started on `http://0.0.0.0:8000`.
+
+### Why Prefect here?
+
+Prefect is used as a lightweight orchestrator for the ML workflow:
+- Makes each step an explicit `@task`/`@flow` unit (clear execution order and logs)
+- Gives observability/retries/task structure without changing the core ML code much
+- Makes it easy to evolve this script into a scheduled or monitored pipeline later
+
+> Note: this repo uses a local Prefect flow script (no server/deployment config included).
 
 ## Run the API Only
 
@@ -45,11 +64,11 @@ This executes the pipeline and starts the API server on `http://0.0.0.0:8000`.
 uvicorn app:app --reload --host 0.0.0.0 --port 8000
 ```
 
-## API Endpoints
+## API Endpoints (FastAPI)
 
 - `GET /` — health check
-- `POST /predict` — predict churn for a single customer
-- `POST /retrain` — retrain and save a new model (`new_model.pkl`)
+- `POST /predict` — predict churn for a single customer (loads `Churn_classifier.pkl`)
+- `POST /retrain` — retrain a model from `Churn_Modelling.csv` and save it as `new_model.pkl`
 
 ### Predict Request
 
@@ -72,8 +91,26 @@ Example response:
 }
 ```
 
+### Retrain Request (FastAPI)
+
+`POST /retrain` accepts training hyperparameters and triggers a retrain using the dataset on disk.
+
+```bash
+curl -X POST http://localhost:8000/retrain \
+  -H "Content-Type: application/json" \
+  -d '{"n_estimators":200,"random_state":42}'
+```
+
+What happens on retrain:
+- Loads and preprocesses `./Churn_Modelling.csv`
+- Trains a new `RandomForestClassifier` with the provided hyperparameters
+- Evaluates the model (metrics printed in the API server logs)
+- Saves the new model to `new_model.pkl`
+
+> Important: `/predict` currently loads `Churn_classifier.pkl` (not `new_model.pkl`). To serve a retrained model, either overwrite `Churn_classifier.pkl` during retraining or update the prediction code to point to the new artifact. Also, the current retrain implementation in `app.py`/`training.py` may need small code fixes to match the function signature and return a response.
+
 ## Notes
 
 - Inference expects a saved model file named `Churn_classifier.pkl` in the project root.
-- The current codebase is a lightweight prototype (no automated test/lint configuration included).
-# mlops
+- The Prefect pipeline (`pipeline_perfect.py`) retrains/saves `Churn_classifier.pkl` and then launches the API; the FastAPI `/retrain` endpoint saves `new_model.pkl` (separate retrain path).
+- This is a lightweight prototype (no automated tests/lint/typecheck config included).
